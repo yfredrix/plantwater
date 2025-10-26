@@ -1,6 +1,9 @@
 # Prerequisites
 *.d
 
+# VSCode settings
+.vscode/
+
 # Compiled Object files
 *.slo
 *.lo
@@ -30,3 +33,9 @@
 *.exe
 *.out
 *.app
+
+# Python files
+config.py
+*.pyc
+.venv/
+__pycache__/
