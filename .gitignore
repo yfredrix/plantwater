@@ -39,3 +39,4 @@ config.py
 *.pyc
 .venv/
 __pycache__/
+cert/
