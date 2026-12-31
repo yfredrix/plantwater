@@ -19,6 +19,7 @@ def read_data_cert(path: str) -> bytes:
 
 CERT_PATH = config.ssl_params.get("cert")
 KEY_PATH = config.ssl_params.get("key")
+TRANSACTION_PATH = CERT_PATH + ".txn"
 UPDATE_TOPIC = getattr(
     config,
     "cert_update_topic",
@@ -61,7 +62,7 @@ def _on_message(topic, msg):
 
 
 def _apply_update(payload):
-    """Install new cert/key atomically. Returns True when files were replaced.
+    """Install new cert/key with recovery. Returns True when files were replaced.
 
     Payload layout: 2-byte big-endian cert length + cert DER + key DER.
     """
@@ -74,6 +75,7 @@ def _apply_update(payload):
     # DER certificates and keys are ASN.1 SEQUENCEs (tag 0x30)
     if (
         len(new_cert) != cert_len
+        or not new_cert
         or not new_key
         or new_cert[0] != 0x30
         or new_key[0] != 0x30
@@ -81,13 +83,21 @@ def _apply_update(payload):
         print("Certificate update rejected: not valid DER data")
         return False
     try:
+        with open(CERT_PATH, "rb") as f:
+            current_cert = f.read()
+        with open(KEY_PATH, "rb") as f:
+            current_key = f.read()
+        if new_cert == current_cert and new_key == current_key:
+            return False
         for path, data in ((CERT_PATH, new_cert), (KEY_PATH, new_key)):
             with open(path + ".new", "wb") as f:
                 f.write(data)
         for path in (CERT_PATH, KEY_PATH):
             _remove(path + ".bak")
-            if _exists(path):
-                os.rename(path, path + ".bak")
+        with open(TRANSACTION_PATH, "wb"):
+            pass
+        for path in (CERT_PATH, KEY_PATH):
+            os.rename(path, path + ".bak")
             os.rename(path + ".new", path)
         return True
     except OSError as e:
@@ -99,12 +109,14 @@ def _apply_update(payload):
 def _rollback():
     for path in (CERT_PATH, KEY_PATH):
         _remove(path + ".new")
-        if _exists(path + ".bak"):
+        if _exists(TRANSACTION_PATH) and _exists(path + ".bak"):
             _remove(path)
             os.rename(path + ".bak", path)
+    _remove(TRANSACTION_PATH)
 
 
 def _commit():
+    _remove(TRANSACTION_PATH)
     for path in (CERT_PATH, KEY_PATH):
         _remove(path + ".bak")
 
@@ -133,6 +145,8 @@ def check_updates():
         _commit()
 
 
+if _exists(TRANSACTION_PATH):
+    _rollback()
 build_client()
 
 
