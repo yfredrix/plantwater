@@ -52,4 +52,5 @@ while True:
                 mqtt.connect()
             else:
                 continue
+        mqtt.check_updates()
         time.sleep(1)  # Check connection every 1 second
